@@ -1,0 +1,13 @@
+{
+  "name": "Idlewild Track Notes",
+  "short_name": "Track Notes",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1a1a1a",
+  "theme_color": "#1a1a1a",
+  "description": "Quick checkbox notes for RC handling at Idlewild (and any track). Save runs offline, export CSV, and share.",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

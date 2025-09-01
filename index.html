@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Idlewild Track Notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0f0f10;
+    --card: #18181b;
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --accent: #f0d746;
+    --border: #27272a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 10; background: rgba(15,15,16,0.9); backdrop-filter: saturate(180%) blur(12px); padding: 16px; border-bottom: 1px solid var(--border); }
+  h1 { margin: 0; font-size: 20px; }
+  main { padding: 16px; padding-bottom: 120px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .grp { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 10px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; background: #1f1f23; border: 1px solid var(--border); border-radius: 12px; }
+  .check input { width: 20px; height: 20px; }
+  textarea, input[type="text"] { width: 100%; background: #101012; color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .btns { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 12px; background: rgba(15,15,16,0.95); border-top: 1px solid var(--border); }
+  button { flex: 1; padding: 14px 16px; font-weight: 700; border-radius: 12px; border: 1px solid var(--border); color: #0b0b0c; background: var(--accent); }
+  button.secondary { background: #1f1f23; color: var(--text); }
+  .small { font-size: 13px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .section-title { font-size: 15px; margin: 0 0 8px 0; font-weight: 700; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Idlewild Track Notes</h1>
+    <div class="muted small">Quick checkbox notes • Offline • Export CSV • Add to Home Screen</div>
+  </header>
+  <main>
+    <div class="card">
+      <div class="row two">
+        <div>
+          <label for="sessionName">Session Name</label>
+          <input id="sessionName" type="text" placeholder="e.g., Practice 1, Heats, Mains">
+        </div>
+        <div>
+          <label for="dateTime">Date/Time</label>
+          <input id="dateTime" type="text" placeholder="Auto" readonly>
+        </div>
+      </div>
+      <div class="row two" style="margin-top:8px;">
+        <div>
+          <label for="tires">Tires</label>
+          <input id="tires" type="text" placeholder="e.g., Raw Speed Mach 1 (compound)">
+        </div>
+        <div>
+          <label for="surface">Surface</label>
+          <input id="surface" type="text" placeholder="e.g., Clay, loose on top">
+        </div>
+      </div>
+      <div class="row two" style="margin-top:8px;">
+        <div>
+          <label for="temp">Ambient Temp (°F)</label>
+          <input id="temp" type="text" placeholder="e.g., 78">
+        </div>
+        <div>
+          <label for="notesGeneral">General Note</label>
+          <input id="notesGeneral" type="text" placeholder="Any overall observation">
+        </div>
+      </div>
+    </div>
+
+    <!-- Sections (checkboxes + note) -->
+    <div id="sections"></div>
+
+    <div class="card">
+      <label for="freeNotes">Freeform Notes</label>
+      <textarea id="freeNotes" rows="4" placeholder="Write anything else worth remembering..."></textarea>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Saved Runs</div>
+      <div class="muted small">Tap to load any previous run (stored on your device)</div>
+      <div id="runsList" class="grp" style="margin-top:8px;"></div>
+    </div>
+
+  </main>
+
+  <div class="btns">
+    <button class="secondary" id="newBtn">New</button>
+    <button class="secondary" id="saveBtn">Save</button>
+    <button class="secondary" id="exportBtn">Export CSV</button>
+    <button id="shareBtn">Share</button>
+  </div>
+
+<script>
+// Register service worker
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js");
+  });
+}
+
+// Sections definition
+const SECTION_DEFS = [
+  { key:"entry", label:"Corners - Entry", opts:["Push","Neutral","Oversteer"] },
+  { key:"mid", label:"Corners - Mid", opts:["Push","Neutral","Oversteer"] },
+  { key:"exit", label:"Corners - Exit", opts:["Push","Neutral","Oversteer"] },
+  { key:"onPower", label:"On-Power Steering", opts:["Weak","Neutral","Strong"] },
+  { key:"offPower", label:"Off-Power Steering", opts:["Weak","Neutral","Strong"] },
+  { key:"rearStab", label:"Rear Stability (Throttle)", opts:["Loose","Neutral","Stable"] },
+  { key:"takeoff", label:"Jump Takeoff", opts:["Nose Down","Level","Nose Up"] },
+  { key:"landing", label:"Jump Landing", opts:["Slaps Chassis","Neutral","Bouncy"] },
+  { key:"whoops", label:"Whoops / Rough Sections", opts:["Unstable","Neutral","Smooth"] },
+  { key:"straight", label:"Straightaway Stability", opts:["Wanders","Neutral","Stable"] },
+  { key:"coast", label:"Braking / Coasting", opts:["Weak","Neutral","Strong"] },
+  { key:"tiresPerf", label:"Tire Performance", opts:["Poor","Average","Excellent"] }
+];
+
+// Build UI
+const sectionsEl = document.getElementById("sections");
+SECTION_DEFS.forEach(def => {
+  const card = document.createElement("div");
+  card.className = "card";
+  const title = document.createElement("div");
+  title.className = "section-title";
+  title.textContent = def.label;
+  card.appendChild(title);
+
+  const checks = document.createElement("div");
+  checks.className = "checks";
+  def.opts.forEach((opt,i) => {
+    const id = def.key + "-opt-" + i;
+    const wrap = document.createElement("label");
+    wrap.className = "check";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = def.key;
+    input.id = id;
+    input.value = opt;
+    const span = document.createElement("span");
+    span.textContent = opt;
+    wrap.appendChild(input);
+    wrap.appendChild(span);
+    checks.appendChild(wrap);
+  });
+  card.appendChild(checks);
+
+  const note = document.createElement("textarea");
+  note.id = def.key + "-note";
+  note.rows = 2;
+  note.placeholder = "Notes for " + def.label + " ...";
+  note.style.marginTop = "8px";
+  note.style.width = "100%";
+  note.style.background = "#101012";
+  note.style.color = "var(--text)";
+  note.style.border = "1px solid var(--border)";
+  note.style.borderRadius = "12px";
+  note.style.padding = "10px 12px";
+  card.appendChild(note);
+
+  sectionsEl.appendChild(card);
+});
+
+// State helpers
+function nowString() {
+  const d = new Date();
+  return d.toLocaleString();
+}
+function getSelected(name) {
+  const el = document.querySelector('input[name="'+name+'"]:checked');
+  return el ? el.value : "";
+}
+function setSelected(name, value) {
+  const els = document.querySelectorAll('input[name="'+name+'"]');
+  els.forEach(el => { el.checked = (el.value === value); });
+}
+function getVal(id){ const el=document.getElementById(id); return el?el.value:""; }
+function setVal(id,v){ const el=document.getElementById(id); if(el) el.value=v||""; }
+
+// Load default Date/Time
+document.getElementById("dateTime").value = nowString();
+
+// LocalStorage keys
+const STORE_KEY = "idlewild_track_notes_runs";
+
+function loadRuns() {
+  const data = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+  return Array.isArray(data) ? data : [];
+}
+function saveRuns(arr) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(arr));
+}
+function addRun(run) {
+  const arr = loadRuns();
+  arr.unshift(run);
+  saveRuns(arr);
+}
+function renderRuns() {
+  const list = document.getElementById("runsList");
+  list.innerHTML = "";
+  const runs = loadRuns();
+  if (!runs.length) {
+    const p = document.createElement("div");
+    p.className = "muted small";
+    p.textContent = "No runs saved yet.";
+    list.appendChild(p);
+    return;
+  }
+  runs.forEach((r, idx) => {
+    const btn = document.createElement("button");
+    btn.className = "secondary";
+    btn.style.textAlign = "left";
+    btn.style.display = "block";
+    btn.style.width = "100%";
+    btn.textContent = `${r.dateTime} — ${r.sessionName||"Untitled"} — ${r.tires||""}`.trim();
+    btn.addEventListener("click", () => loadRunIntoForm(idx));
+    list.appendChild(btn);
+  });
+}
+function collectForm() {
+  const obj = {
+    sessionName: getVal("sessionName"),
+    dateTime: getVal("dateTime") || nowString(),
+    tires: getVal("tires"),
+    surface: getVal("surface"),
+    temp: getVal("temp"),
+    notesGeneral: getVal("notesGeneral"),
+    freeNotes: getVal("freeNotes"),
+    sections: {}
+  };
+  SECTION_DEFS.forEach(def => {
+    obj.sections[def.key] = {
+      selected: getSelected(def.key),
+      note: getVal(def.key+"-note")
+    };
+  });
+  return obj;
+}
+function loadRunIntoForm(index) {
+  const runs = loadRuns();
+  const r = runs[index];
+  if (!r) return;
+  setVal("sessionName", r.sessionName);
+  setVal("dateTime", r.dateTime);
+  setVal("tires", r.tires);
+  setVal("surface", r.surface);
+  setVal("temp", r.temp);
+  setVal("notesGeneral", r.notesGeneral);
+  setVal("freeNotes", r.freeNotes);
+  SECTION_DEFS.forEach(def => {
+    setSelected(def.key, r.sections?.[def.key]?.selected || "");
+    setVal(def.key+"-note", r.sections?.[def.key]?.note || "");
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// Buttons
+document.getElementById("saveBtn").addEventListener("click", () => {
+  const run = collectForm();
+  if (!run.sessionName) run.sessionName = "Untitled";
+  if (!run.dateTime) run.dateTime = nowString();
+  addRun(run);
+  renderRuns();
+  alert("Saved on this device.");
+});
+
+document.getElementById("newBtn").addEventListener("click", () => {
+  setVal("sessionName","");
+  setVal("dateTime", nowString());
+  setVal("tires","");
+  setVal("surface","");
+  setVal("temp","");
+  setVal("notesGeneral","");
+  setVal("freeNotes","");
+  SECTION_DEFS.forEach(def => {
+    setSelected(def.key, "");
+    setVal(def.key+"-note","");
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+function runsToCSV() {
+  const runs = loadRuns();
+  const baseCols = ["Session Name","Date/Time","Tires","Surface","Ambient Temp (F)","General Note","Free Notes"];
+  const secCols = SECTION_DEFS.flatMap(def => [def.label, def.label+" Notes"]);
+  const headers = baseCols.concat(secCols);
+  const lines = [headers.map(h => '"'+h.replace(/"/g,'""')+'"').join(",")];
+  runs.forEach(r => {
+    const base = [r.sessionName, r.dateTime, r.tires, r.surface, r.temp, r.notesGeneral, r.freeNotes];
+    const sec = SECTION_DEFS.flatMap(def => {
+      const s = r.sections?.[def.key]?.selected || "";
+      const n = r.sections?.[def.key]?.note || "";
+      return [s, n];
+    });
+    const row = base.concat(sec).map(v => '"'+(v===undefined||v===null?"":toStr(v)).replace(/"/g,'""')+'"');
+    lines.push(row.join(","));
+  });
+  return lines.join("\n");
+}
+
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const csv = runsToCSV();
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Idlewild_Track_Notes.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById("shareBtn").addEventListener("click", async () => {
+  const run = collectForm();
+  const lines = [];
+  lines.push(`Session: ${run.sessionName || "Untitled"}`);
+  lines.push(`Date/Time: ${run.dateTime}`);
+  lines.push(`Tires: ${run.tires}`);
+  lines.push(`Surface: ${run.surface}`);
+  lines.push(`Temp: ${run.temp}`);
+  lines.push(`General: ${run.notesGeneral}`);
+  SECTION_DEFS.forEach(def => {
+    const s = run.sections[def.key]?.selected || "-";
+    const n = run.sections[def.key]?.note || "";
+    lines.push(`${def.label}: ${s}${n? " — " + n: ""}`);
+  });
+  if (run.freeNotes) lines.push(`Notes: ${run.freeNotes}`);
+  const text = lines.join("\n");
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Idlewild Track Notes", text });
+    } catch (e) {
+      alert("Share canceled.");
+    }
+  } else {
+    // Fallback copy
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("Summary copied to clipboard.");
+    } catch (e) {
+      alert("Share not supported. Copied text may fail on some browsers.");
+    }
+  }
+});
+
+// Utility: CSV join safety (fix small typo from above)
+function toStr(v){ return v === undefined || v === null ? "" : toStr(v); }
+
+// Render saved runs initially
+renderRuns();
+</script>
+</body>
+</html>
